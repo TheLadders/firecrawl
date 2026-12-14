@@ -25,6 +25,8 @@ const BLOCK_MEDIA =
 const PROXY_SERVER = process.env.PROXY_SERVER || null;
 const PROXY_USERNAME = process.env.PROXY_USERNAME || null;
 const PROXY_PASSWORD = process.env.PROXY_PASSWORD || null;
+// A second proxy, used only by requests that ask for proxy "stealth" (host:port or URL, no login)
+const PROXY_STEALTH_SERVER = process.env.PROXY_STEALTH_SERVER || null;
 
 const AD_SERVING_DOMAINS = [
   "doubleclick.net",
@@ -74,6 +76,7 @@ interface UrlModel {
   headers?: { [key: string]: string };
   check_selector?: string;
   actions?: Action[];
+  proxy?: "basic" | "stealth";
 }
 
 let browser: Browser;
@@ -96,7 +99,7 @@ const initializeBrowser = async () => {
   }
 };
 
-const createContext = async () => {
+const createContext = async (stealth: boolean) => {
   const userAgent = new UserAgent().toString();
   const viewport = { width: 1280, height: 800 };
 
@@ -105,7 +108,9 @@ const createContext = async () => {
     viewport,
   };
 
-  if (PROXY_SERVER && PROXY_USERNAME && PROXY_PASSWORD) {
+  if (stealth) {
+    contextOptions.proxy = { server: PROXY_STEALTH_SERVER };
+  } else if (PROXY_SERVER && PROXY_USERNAME && PROXY_PASSWORD) {
     contextOptions.proxy = {
       server: PROXY_SERVER,
       username: PROXY_USERNAME,
@@ -363,6 +368,7 @@ app.post("/scrape", async (req: Request, res: Response) => {
     headers,
     check_selector,
     actions,
+    proxy,
   }: UrlModel = req.body;
 
   console.log(`================= Scrape Request =================`);
@@ -372,13 +378,20 @@ app.post("/scrape", async (req: Request, res: Response) => {
   console.log(`Headers: ${headers ? JSON.stringify(headers) : "None"}`);
   console.log(`Check Selector: ${check_selector ? check_selector : "None"}`);
   console.log(`Actions: ${actions ? JSON.stringify(actions) : "None"}`);
+  console.log(`Proxy: ${proxy ?? "basic"}`);
   console.log(`==================================================`);
   if (!url || !isValidUrl(url)) {
     return res.status(400).json({ error: "URL is invalid or missing" });
   }
 
+  // Without a stealth proxy address the request goes out as a basic one, and proxyUsed says so
+  const stealth = proxy === "stealth" && PROXY_STEALTH_SERVER !== null;
+  if (proxy === "stealth" && !stealth) {
+    console.warn("Proxy stealth asked, but PROXY_STEALTH_SERVER is not set: using the basic proxy");
+  }
+
   await initializeBrowser();
-  const context = await createContext(); // Create context outside the try block
+  const context = await createContext(stealth); // Create context outside the try block
 
   try {
     const page = await context.newPage();
@@ -433,6 +446,7 @@ app.post("/scrape", async (req: Request, res: Response) => {
       content: result.content,
       pageStatusCode: result.status,
       contentType: result.contentType,
+      proxyUsed: stealth ? "stealth" : "basic",
       ...(pageError && { pageError }),
     };
 

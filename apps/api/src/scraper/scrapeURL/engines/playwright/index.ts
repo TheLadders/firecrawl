@@ -16,6 +16,8 @@ export async function scrapeURLWithPlaywright(
     wait_after_load: meta.options.waitFor,
     timeout,
     headers: meta.options.headers,
+    // Set by proxy "stealth", or by proxy "auto" after a 403 or 429
+    proxy: meta.featureFlags.has("stealthProxy") ? "stealth" : "basic",
   };
 
   if (meta.options.actions && meta.options.actions.length > 0) {
@@ -37,6 +39,7 @@ export async function scrapeURLWithPlaywright(
         pageStatusCode: z.number(),
         pageError: z.string().optional(),
         contentType: z.string().optional(),
+        proxyUsed: z.enum(["basic", "stealth"]).optional(),
         screenshot: z.string().optional(),
         screenshots: z.array(z.string()).optional(),
         actionContent: z.array(z.object({
@@ -68,7 +71,7 @@ export async function scrapeURLWithPlaywright(
     error: response.pageError,
     contentType: response.contentType,
 
-    proxyUsed: "basic",
+    proxyUsed: response.proxyUsed ?? "basic",
   };
 
   if (response.screenshot) {

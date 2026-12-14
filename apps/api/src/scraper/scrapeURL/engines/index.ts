@@ -312,7 +312,8 @@ export const engineOptions: {
       mobile: false,
       skipTlsVerification: false,
       useFastMode: false,
-      stealthProxy: false,
+      // The Playwright service sends these requests through PROXY_STEALTH_SERVER
+      stealthProxy: true,
       disableAdblock: false,
     },
     quality: 20,
